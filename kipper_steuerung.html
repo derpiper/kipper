@@ -7,22 +7,23 @@ html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;touch-ac
 body{background:#f2b705;color:#1b1b1b;font:600 16px/1.3 system-ui,sans-serif;display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));gap:10px}
 button{font:inherit;border:0;border-radius:10px;min-height:48px;padding:0 16px;background:#1b1b1b;color:#fff;touch-action:none}
 button:active,.an{background:#5a4400}button:focus-visible{outline:3px solid #fff}
-header{display:flex;gap:10px;align-items:center}#info{flex:1;min-width:0}#stop{background:#c4161c;min-width:96px}
+header{display:flex;gap:10px;align-items:center}.txt{flex:1;min-width:0}#info{font-size:15px;line-height:1.15}small{font-size:13px;white-space:nowrap}#stop{background:#c4161c;min-width:96px}
 main{flex:1;min-height:0;display:grid;grid-template-columns:1fr minmax(150px,220px) 1.3fr;gap:14px}
 .feld{position:relative;background:#d99f00;border-radius:16px;touch-action:none;overflow:hidden}
 .feld span{position:absolute;left:0;right:0;text-align:center;pointer-events:none}
+.feld .li,.feld .re{top:auto;bottom:10px}.feld .li{left:12px;right:auto}.feld .re{right:12px;left:auto}
 .knopf{position:absolute;width:84px;height:84px;margin:-42px;border-radius:50%;background:#1b1b1b;left:50%;top:50%;pointer-events:none}
 .strich{position:absolute;background:#1b1b1b55;pointer-events:none}
 #gas .strich{left:12%;right:12%;top:50%;height:3px;margin-top:-1px}#lenk .strich{top:12%;bottom:12%;left:50%;width:3px;margin-left:-1px}
 .mitte{display:flex;flex-direction:column;gap:10px;justify-content:center;min-height:0}.mitte button{flex:1;max-height:90px}
 label{display:block}input{width:100%;height:36px;accent-color:#1b1b1b;touch-action:none}
-@media(orientation:portrait){main{grid-template:auto 1fr/1fr 1fr}.mitte{grid-column:1/3;grid-row:1;flex-direction:row;flex-wrap:wrap}.mitte label{flex:1 0 100%}.mitte button{flex:1;min-height:60px}}
+@media(orientation:portrait){main{grid-template:auto minmax(0,1.5fr) minmax(150px,1fr)/1fr}.mitte{grid-row:1;flex-direction:row;flex-wrap:wrap}.mitte label{flex:1 0 100%}.mitte button{flex:1;min-height:60px}}
 </style></head><body>
-<header><button id="verb">Verbinden</button><div id="info" role="status">Nicht verbunden</div><button id="stop">STOPP</button></header>
+<header><button id="verb">Verbinden</button><div class="txt"><div id="info" role="status">Nicht verbunden</div><small id="off"></small></div><button id="stop">STOPP</button></header>
 <main>
-<div class="feld" id="gas"><div class="strich"></div><span style="top:10px">Vorwärts</span><span style="bottom:10px">Rückwärts</span><div class="knopf"></div></div>
+<div class="feld" id="gas"><div class="strich"></div><span style="top:10px">▲ Vor</span><span style="bottom:10px">▼ Zurück</span><div class="knopf"></div></div>
 <div class="mitte"><button id="heben">Mulde heben</button><button id="senken">Mulde senken</button><label for="max">Höchsttempo <b id="maxw">60</b> %<input id="max" type="range" min="20" max="100" step="10" value="60"></label></div>
-<div class="feld" id="lenk"><div class="strich"></div><span style="top:10px">Lenken</span><div class="knopf"></div></div>
+<div class="feld" id="lenk"><div class="strich"></div><span style="top:10px">Lenken</span><span class="li">◀ Links</span><span class="re">Rechts ▶</span><div class="knopf"></div></div>
 </main>
 <script>
 const $=i=>document.getElementById(i),D='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
@@ -69,4 +70,7 @@ $('verb').addEventListener('click',async()=>{
     const tx=await s.getCharacteristic(TX);tx.addEventListener('characteristicvaluechanged',meldung);await tx.startNotifications();
     allesLos();rx=await s.getCharacteristic(RX);$('verb').textContent='Trennen';info('Verbunden');wach()
   }catch(e){try{geraet?.gatt?.disconnect()}catch{}rx=null;info(e.name==='NotFoundError'?'Kein Gerät ausgewählt':'Verbinden hat nicht geklappt. Nochmal versuchen.')}});
+(async()=>{const o=t=>$('off').textContent=t;
+  if(!('serviceWorker'in navigator)||!isSecureContext)return o('Offline: nein');
+  try{await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;o(await caches.match('kipper_steuerung.html')?'Offline: ja':'Offline: nein')}catch{o('Offline: nein')}})();
 </script></body></html>
