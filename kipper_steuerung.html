@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Kipper-Steuerung</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;touch-action:none}
+body{background:#f2b705;color:#1b1b1b;font:600 16px/1.3 system-ui,sans-serif;display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));gap:10px}
+button{font:inherit;border:0;border-radius:10px;min-height:48px;padding:0 16px;background:#1b1b1b;color:#fff;touch-action:none}
+button:active,.an{background:#5a4400}button:focus-visible{outline:3px solid #fff}
+header{display:flex;gap:10px;align-items:center}#info{flex:1;min-width:0}#stop{background:#c4161c;min-width:96px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:1fr minmax(150px,220px) 1.3fr;gap:14px}
+.feld{position:relative;background:#d99f00;border-radius:16px;touch-action:none;overflow:hidden}
+.feld span{position:absolute;left:0;right:0;text-align:center;pointer-events:none}
+.knopf{position:absolute;width:84px;height:84px;margin:-42px;border-radius:50%;background:#1b1b1b;left:50%;top:50%;pointer-events:none}
+.strich{position:absolute;background:#1b1b1b55;pointer-events:none}
+#gas .strich{left:12%;right:12%;top:50%;height:3px;margin-top:-1px}#lenk .strich{top:12%;bottom:12%;left:50%;width:3px;margin-left:-1px}
+.mitte{display:flex;flex-direction:column;gap:10px;justify-content:center;min-height:0}.mitte button{flex:1;max-height:90px}
+label{display:block}input{width:100%;height:36px;accent-color:#1b1b1b;touch-action:none}
+@media(orientation:portrait){main{grid-template:auto 1fr/1fr 1fr}.mitte{grid-column:1/3;grid-row:1;flex-direction:row;flex-wrap:wrap}.mitte label{flex:1 0 100%}.mitte button{flex:1;min-height:60px}}
+</style></head><body>
+<header><button id="verb">Verbinden</button><div id="info" role="status">Nicht verbunden</div><button id="stop">STOPP</button></header>
+<main>
+<div class="feld" id="gas"><div class="strich"></div><span style="top:10px">Vorwärts</span><span style="bottom:10px">Rückwärts</span><div class="knopf"></div></div>
+<div class="mitte"><button id="heben">Mulde heben</button><button id="senken">Mulde senken</button><label for="max">Höchsttempo <b id="maxw">60</b> %<input id="max" type="range" min="20" max="100" step="10" value="60"></label></div>
+<div class="feld" id="lenk"><div class="strich"></div><span style="top:10px">Lenken</span><div class="knopf"></div></div>
+</main>
+<script>
+const $=i=>document.getElementById(i),D='6e400001-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+let gas=0,lenk=0,mulde=0,rx=null,geraet=null,belegt=false,gesperrt=false,rest='';
+const loslassen=[];
+const info=t=>{$('info').textContent=t};
+function regler(el,senkrecht,setze){
+  const k=el.querySelector('.knopf');let id=null;
+  const null_=()=>{id=null;k.style.left=k.style.top='50%';setze(0)};
+  const zieh=e=>{const r=el.getBoundingClientRect(),lang=senkrecht?r.height:r.width,weg=lang/2-46;
+    let v=((senkrecht?r.top+r.height/2-e.clientY:e.clientX-r.left-r.width/2))/weg;v=Math.max(-1,Math.min(1,v));
+    k.style[senkrecht?'top':'left']=lang/2+(senkrecht?-1:1)*v*weg+'px';
+    setze(Math.abs(v)<.08?0:Math.sign(v)*Math.round((Math.abs(v)-.08)/.92*100))};
+  el.addEventListener('pointerdown',e=>{if(id!==null)return;id=e.pointerId;try{el.setPointerCapture(id)}catch{}zieh(e)});
+  el.addEventListener('pointermove',e=>{if(e.pointerId===id)zieh(e)});
+  for(const n of['pointerup','pointercancel','lostpointercapture'])el.addEventListener(n,e=>{if(e.pointerId===id)null_()});
+  loslassen.push(null_)}
+regler($('gas'),true,v=>gas=v);regler($('lenk'),false,v=>lenk=v);
+for(const[i,w]of[['heben',100],['senken',-100]]){const b=$(i);const aus=()=>{if(mulde===w)mulde=0;b.classList.remove('an')};
+  b.addEventListener('pointerdown',e=>{try{b.setPointerCapture(e.pointerId)}catch{}mulde=w;b.classList.add('an')});
+  for(const n of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(n,aus);loslassen.push(aus)}
+$('max').addEventListener('input',()=>$('maxw').textContent=$('max').value);
+const allesLos=()=>loslassen.forEach(f=>f());
+$('stop').addEventListener('pointerdown',()=>{allesLos();sende()});
+for(const n of['blur','pagehide'])addEventListener(n,allesLos);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)allesLos();else wach()});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('touchmove',e=>{if(e.target.id!=='max')e.preventDefault()},{passive:false});
+function paket(){const f=Math.round(gas*$('max').value/100),d=[75,f+100,lenk+100,mulde+100];d.push(~d.reduce((a,b)=>a+b)&255);return new Uint8Array(d)}
+async function sende(){if(!rx||belegt)return;belegt=true;
+  try{const p=paket();if(rx.writeValueWithoutResponse)await rx.writeValueWithoutResponse(p);else await rx.writeValue(p)}catch{}finally{belegt=false}}
+setInterval(sende,60);
+let sperre=null;async function wach(){try{sperre=await navigator.wakeLock?.request('screen')}catch{}}
+function getrennt(){rx=null;belegt=false;allesLos();$('verb').textContent='Verbinden';info('Verbindung getrennt')}
+function meldung(e){rest+=new TextDecoder().decode(e.target.value);const z=rest.split('\n');rest=z.pop().slice(-40);
+  for(const s of z){const m=/^A(\d+),(\d)/.exec(s);if(!m)continue;const v=m[1]/1000,p=Math.max(0,Math.min(100,Math.round((v-6.6)/1.7*100)));
+    info(['Akku '+v.toFixed(1).replace('.',',')+' V, etwa '+p+' %','Mulde zu lange gelaufen: Taste loslassen','Akku leer: ausschalten und laden','Kein Akku erkannt'][+m[2]]||'')}}
+$('verb').addEventListener('click',async()=>{
+  if(geraet?.gatt?.connected){geraet.gatt.disconnect();return}
+  if(!navigator.bluetooth){info('Dieser Browser kann kein Bluetooth. Android: Chrome. iPhone: App Bluefy.');return}
+  try{info('Suche …');geraet=await navigator.bluetooth.requestDevice({filters:[{services:[D]}]});
+    geraet.removeEventListener('gattserverdisconnected',getrennt);geraet.addEventListener('gattserverdisconnected',getrennt);
+    info('Verbinde …');const s=await(await geraet.gatt.connect()).getPrimaryService(D);
+    const tx=await s.getCharacteristic(TX);tx.addEventListener('characteristicvaluechanged',meldung);await tx.startNotifications();
+    allesLos();rx=await s.getCharacteristic(RX);$('verb').textContent='Trennen';info('Verbunden');wach()
+  }catch(e){try{geraet?.gatt?.disconnect()}catch{}rx=null;info(e.name==='NotFoundError'?'Kein Gerät ausgewählt':'Verbinden hat nicht geklappt. Nochmal versuchen.')}});
+</script></body></html>
